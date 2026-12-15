@@ -1,23 +1,25 @@
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
-from typing import List, Tuple, Any
+from typing import List, Optional, Tuple, Any
 
 def display_circuit_break_warning(
     history: List[Tuple[str, Any]],
     fingerprint: str,
-    cost_saved: float
+    cost_saved: float,
+    call_count: Optional[int] = None,
 ) -> None:
     """显示熔断警告"""
     console = Console()
 
     repeat_count = sum(1 for fp, _ in history if fp == fingerprint)
+    total_calls = call_count if call_count is not None else len(history)
 
     warning_text = f"""[bold red]⚠️  循环检测！系统已熔断 ⚠️[/bold red]
 
 指纹: {fingerprint[:16]}...
 重复次数: {repeat_count}
-总调用次数: {len(history)}
+总调用次数: {total_calls}
 节省成本: ${cost_saved:.4f}
     """
 

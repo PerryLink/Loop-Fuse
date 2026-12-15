@@ -205,3 +205,6 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Loop-Fuse runtime logs (only used when log_dir points at the project)
+.loop-fuse-logs/

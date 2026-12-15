@@ -16,7 +16,7 @@
 - 🛡️ **Decorator Pattern** - Add loop detection with a single line of code | 装饰器模式 - 一行代码添加循环检测
 - 🔍 **Smart Detection** - Uses sliding window + MD5 fingerprint to detect repeated operations | 智能检测 - 使用滚动窗口 + MD5 哈希指纹检测重复操作
 - 🚨 **Visual Warnings** - Rich terminal UI with red alerts and loop history | 可视化警告 - 使用 rich 库显示红色警告和循环历史
-- 💾 **Auto Logging** - Automatically saves logs to `.loop-fuse-logs/` on circuit break | 自动日志 - 熔断时自动保存日志
+- 💾 **Auto Logging** - Saves JSON logs to `~/.loop-fuse/logs/` by default (outside your project; configurable) | 自动日志 - 默认把 JSON 日志保存到 `~/.loop-fuse/logs/`（不在项目目录内，可配置）
 - 💰 **Cost Estimation** - Shows saved API call costs | 成本估算 - 显示节省的 API 调用成本
 - 🔧 **Custom Callbacks** - Support for custom circuit break handlers | 自定义回调 - 支持自定义熔断处理逻辑
 
@@ -60,6 +60,10 @@ def agent_loop(action):
     pass
 ```
 
+For methods, `self`/`cls` is excluded from the fingerprint. Positional and
+keyword calls with equivalent bound arguments produce the same fingerprint.
+装饰方法时会排除 `self`/`cls`；绑定参数等价的按位置调用和关键字调用会得到同一指纹。
+
 ### Cost Estimation | 成本估算
 
 ```python
@@ -68,6 +72,12 @@ def expensive_agent_call(query):
     # Expensive API call (e.g., GPT-4)
     pass
 ```
+
+The `cost_saved` value passed to the callback/UI is `cost_per_call × the number
+of calls blocked for that fingerprint` (the triggering call plus any subsequent
+blocked repeats). It estimates the cost of calls the fuse prevented, not the
+cost of calls that already ran.
+回调/界面中的 `cost_saved` 为 `cost_per_call × 该指纹被熔断阻止的调用次数`（含触发本次熔断的调用及后续被阻止的重复调用），估算的是熔断避免的调用成本，而不是已经执行调用的成本。
 
 ### Custom Callbacks | 自定义回调
 
@@ -81,12 +91,28 @@ def agent_loop(action):
     pass
 ```
 
+### Logging | 日志
+
+By default, circuit breaks write a JSON log to `~/.loop-fuse/logs/` so normal
+projects are not polluted. Override the directory with the `log_dir` argument or
+the `LOOP_FUSE_LOG_DIR` environment variable, or disable file logging with
+`log_to_file=False`. Filenames include microseconds and a random suffix, so two
+breaks in the same second never overwrite each other. Logging is best-effort: an
+I/O error never prevents `LoopDetectedError` from being raised.
+
+默认情况下，熔断会把 JSON 日志写到 `~/.loop-fuse/logs/`，不会污染项目目录。可用
+`log_dir` 参数或 `LOOP_FUSE_LOG_DIR` 环境变量修改目录，或用 `log_to_file=False`
+关闭文件日志。文件名包含微秒和随机后缀，同一秒内多次熔断不会互相覆盖。日志写入是
+尽力而为的：I/O 错误不会阻止抛出 `LoopDetectedError`。
+
 ### Parameters | 参数说明
 
-- `window_size` (int): Sliding window size, default 5 | 滚动窗口大小，默认 5
-- `threshold` (int): Repetition threshold, default 3 | 重复次数阈值，默认 3
-- `cost_per_call` (float): Cost per call in USD, default 0.0 | 每次调用成本（美元），默认 0.0
+- `window_size` (int): Sliding window size, default 5; must be >= 1 | 滚动窗口大小，默认 5，需 >= 1
+- `threshold` (int): Repetition threshold, default 3; must be >= 1 and <= `window_size` | 重复次数阈值，默认 3，需 >= 1 且 <= `window_size`
+- `cost_per_call` (float): Cost per call in USD, default 0.0; must be >= 0 | 每次调用成本（美元），默认 0.0，需 >= 0
 - `on_loop_detected` (Callable): Custom circuit break callback | 自定义熔断回调函数
+- `log_dir` (str or Path): Log directory; defaults to `~/.loop-fuse/logs/` (or `LOOP_FUSE_LOG_DIR`) | 日志目录，默认 `~/.loop-fuse/logs/`（或 `LOOP_FUSE_LOG_DIR`）
+- `log_to_file` (bool): Write a JSON log on circuit break, default True | 熔断时是否写 JSON 日志，默认 True
 
 ---
 
@@ -120,9 +146,9 @@ loop-fuse/
 
 ## How It Works | 工作原理
 
-1. Uses a sliding window to record the last N operations | 使用滚动窗口记录最近 N 次操作
-2. Generates MD5 hash fingerprint for each operation | 为每次操作生成 MD5 哈希指纹
-3. Detects if repetition count within window exceeds threshold | 检测窗口内重复次数是否达到阈值
+1. Binds each call's arguments with `inspect.signature` (skipping `self`/`cls`) and normalizes them | 使用 `inspect.signature` 绑定调用参数（跳过 `self`/`cls`）并规范化
+2. Generates an MD5 fingerprint for the normalized arguments and records it in a sliding window | 对规范化后的参数生成 MD5 指纹并记录到滚动窗口
+3. Detects if repetition count within window reaches threshold | 检测窗口内重复次数是否达到阈值
 4. Triggers circuit break: displays warning + saves log + raises exception | 触发熔断：显示警告 + 保存日志 + 抛出异常
 
 ---

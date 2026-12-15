@@ -2,6 +2,11 @@
 name = "loop-fuse"
 version = "0.1.0"
 description = "循环检测和熔断器，防止 AI Agent 陷入死循环"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+authors = [
+    {name = "Chance Dean", email = "novelnexusai@outlook.com"}
+]
 requires-python = ">=3.8"
 dependencies = [
     "rich>=13.0.0",
